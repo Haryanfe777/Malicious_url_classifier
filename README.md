@@ -53,7 +53,7 @@ A comprehensive deep learning system for detecting and classifying malicious URL
 
 ### Step 1: Clone the Repository
 ```bash
-git clone <repository-url>
+git clone https://github.com/Haryanfe777/Malicious_url_classifier.git
 cd url_classifier_4
 ```
 
