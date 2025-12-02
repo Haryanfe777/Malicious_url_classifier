@@ -1,10 +1,14 @@
+"""
+@ Description: file to test the model's performance
+@ Author: Kenisha Stills
+@ Create Time: 11/17/25
+"""
+
 import torch
 import torch.nn.functional as F
 from pathlib import Path
 
-from model_src.transformer import URLTransformer
 from model_src.bilstm_gru import URLBiRNN
-from model_src.hybrid_rnn import URLHybridRNN
 from data_src.custom_tokenizers import CharTokenizer, WordTokenizer
 
 LABEL_MAP = {
@@ -13,8 +17,6 @@ LABEL_MAP = {
     2: "Malware",
     3: "Defacement",
 }
-
-
 # -------------------------------------------------------
 #               LOAD TOKENIZER
 # -------------------------------------------------------
@@ -99,16 +101,13 @@ def load_model(checkpoint_path, model_type, device=None):
     
     try:
         ckpt = torch.load(checkpoint_path, map_location=device)
-        h = ckpt["hyper_parameters"]
+        hyper_params = ckpt["hyper_parameters"]
     except Exception as e:
         raise ValueError(f"Failed to load checkpoint file: {e}")
 
-    if model_type == "transformer":
-        model = URLTransformer(**h)
-    elif model_type == "birnn":
-        model = URLBiRNN(**h)
-    elif model_type == "hybrid":
-        model = URLHybridRNN(**h)
+   
+    if model_type == "birnn":
+        model = URLBiRNN(**hyper_params)
     else:
         raise ValueError(f"Unknown model type: {model_type}. Use 'transformer', 'birnn', or 'hybrid'")
 
@@ -243,3 +242,41 @@ def predict_batch(urls, model, tokenizer, batch_size=32, device=None):
         all_predictions.extend(batch_preds if isinstance(batch_preds, list) else [batch_preds])
     
     return all_predictions
+# -------------------------------------------------------
+#               MAIN EXECUTION BLOCK
+# -------------------------------------------------------
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='URL Maliciousness Prediction')
+    parser.add_argument('--checkpoint', type=str, required=True, help='Path to model checkpoint file.')
+    parser.add_argument('--tokenizer', type=str, required=True, help='Path to tokenizer file.')
+    parser.add_argument('--model_type', type=str, required=True, choices=['birnn', 'transformer', 'hybrid'], help='Type of model used (birnn, transformer, hybrid).')
+    parser.add_argument('--urls', nargs='+', required=True, help='One or more URLs to predict.')
+    parser.add_argument('--confidence', action='store_true', help='Return confidence scores and all probabilities.')
+    parser.add_argument('--device', type=str, default=None, help='Device to run inference on (e.g., cuda:0, cpu).')
+    parser.add_argument('--batch_size', type=int, default=32, help='Batch size for prediction (if multiple URLs).')
+
+    args = parser.parse_args()
+
+    try:
+        tokenizer, _ = load_tokenizer(args.tokenizer)
+        model = load_model(args.checkpoint, args.model_type, device=args.device)
+
+        predictions = predict(args.urls, model, tokenizer, device=args.device, return_confidence=args.confidence)
+
+        if args.confidence:
+            for url, (label, conf, probs) in zip(args.urls, predictions):
+                print(f"URL: {url}")
+                print(f"  Prediction: {label}")
+                print(f"  Confidence: {conf:.2%}")
+                print("  All probabilities:")
+                for class_name, prob in sorted(probs.items(), key=lambda x: x[1], reverse=True):
+                    print(f"    {class_name}: {prob:.2%}")
+                print("-" * 30)
+        else:
+            for url, label in zip(args.urls, predictions):
+                print(f"URL: {url}, Prediction: {label}")
+
+    except Exception as e:
+        print(f"Error during inference: {e}")
+        import sys
+        sys.exit(1)
